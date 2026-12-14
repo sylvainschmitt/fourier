@@ -9,7 +9,7 @@ format:
     code-fold: true
     cache: true
 bibliography: references.bib
-csl: agricultural-and-forest-meteorology.csl
+csl: ecology-letters.csl
 ---
 
 ```{r set}
@@ -126,7 +126,19 @@ fc <- data %>%
 write_tsv(fc, "data/decomposition.tsv.xz")
 ```
 
-**Aim**: *Agricultural and Forest Meteorology*
+**Running title** (45 chars): **To do**
+
+**Aim**: *Ecology Letters*
+
+**Type**: Method - Maximum of 5000 words and 6 figures, tables or text boxes in the main text.
+
+**To do**: The main ones are the abstract (257 words against a 150-word limit), the main text (about 5,800 words against 5,000), the title page and the supplementary files.
+
+**Guidelines**: <https://onlinelibrary.wiley.com/page/journal/14610248/homepage/forauthors.html> 
+
+**Instructions**: <https://onlinelibrary.wiley.com/doi/full/10.1111/ele.14304> 
+
+**Proposal**: [link](https://sylvainschmitt.github.io/fourier/proposal.html)
 
 **Cover letter**: [link](https://sylvainschmitt.github.io/fourier/cover_letter.html)
 
@@ -138,14 +150,6 @@ write_tsv(fc, "data/decomposition.tsv.xz")
 4 - UMR CNRS 7058 “Ecologie et Dynamique des Systèmes Anthropisés” (EDYSAN), Université de Picardie Jules Verne, 1 rue des Louvels, 80000 Amiens, France
 
 **Corresponding author**: Sylvain Schmitt
-
-## Highlights
-
-- Discrete Fourier Transform quantifies canopy buffering at any timescale at once
-- Paired micro- and macroclimate series become amplitude and phase spectra
-- Daily, seasonal and interannual buffering separated within one temperature record
-- Spectral debiasing of ERA5-Land corrects mean bias and damped short-term variability
-- Noise-robust framework complements offset and slope-equilibrium microclimate metrics
 
 ## Abstract
 
@@ -748,7 +752,7 @@ Sylvain Schmitt, Erwan Hingant, and Jonathan Lenoir  conceived the ideas and de
 
 ## Code and data availability {#data-availability}
 
-All code and data behind the analyses are available on GitHub at <https://github.com/sylvainschmitt/fourier>, and the associated Zenodo archive (DOI: link).
+All code behind the analyses is available on GitHub at<https://github.com/sylvainschmitt/fourier>, and the associated data are archived on Zenodo (DOI:[ ](https://doi.org/10.5281/zenodo.24158748)10.5281/zenodo.24336064).
 
 ## References
 

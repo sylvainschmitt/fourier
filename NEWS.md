@@ -1,3 +1,4 @@
+-   fourier 0.1.2: Version 0.1.2 - proposal of Method to Ecology Letter
 -   fourier 0.1.1: Version 0.1.1 - 2nd submission to AgroForMet
 -   fourier 0.1.0: Version 0.1.0 - 1st submission
 -   fourier 0.1.0.9016: Jonathan's last review for V1, only lack "Data availability"

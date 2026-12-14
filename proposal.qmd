@@ -1,0 +1,35 @@
+---
+author:
+- Sylvain Schmitt, Erwan Hingant, Jonathan Lenoir
+title: Proposal
+format: 
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: true
+---
+
+**To**: ecolets\@cefe.cnrs.fr, ecolets2\@cefe.cnrs.fr \
+**Subject**: Method proposal: Fourier decomposition of paired time series to quantify microclimate buffering and debias reanalyses
+
+Dear Editors,
+
+We propose a Method article entitled "Using the Discrete Fourier Transform to play the partition of temperature harmonics and assess microclimatic modulations".
+
+**Nature of the work.** Ecologists quantify how vegetation buffers climate with the offset or the regression slope between paired sensors (e.g., below vs. outside forest canopy). Both reduce a time series to one pre-defined timescale and cannot separate daily, seasonal and interannual signals. We adapt the Discrete Fourier Transform to paired time series: amplitude ratios at each frequency give a noise-robust buffering spectrum (\<1 buffering, \>1 amplification; **Figure 1 attached**). The same ratios yield a function to debias coarse reference products such as reanalyses.
+
+**Novelty.** Fourier analysis is classical, and frequency-domain bias correction exists in climate science. What is new is its adaptation to ecological paired designs: defining buffering at every timescale at once, and debiasing macroclimate references against local stations before computing buffering. The approach applies to any regularly sampled paired time series, in any biome or taxon.
+
+**Demonstration.** Two case studies use 2020–2023 air and soil records from three French forests. Canopies buffered daily air-temperature fluctuations by 75.9–90.3%, and debiasing corrected ERA5-Land's overestimated mean and underestimated short-term variability. All functions are implemented in microclimr, a documented, tested, open-source R package (<https://github.com/sylvainschmitt/microclimr>; CRAN and Zenodo releases planned). Code and data are archived on Zenodo.
+
+**Contribution.** The method complements offset and slope approaches, and suits growing sensor networks and reliance on ERA5-Land and E-OBS.
+
+**Qualifications.** The team combines applied mathematics (E.H.) with microclimate ecology (J.L., co-author of global syntheses on forest temperature buffering) and forest-data analysis (S.S.).
+
+**Figure 1.** Paired micro- and macroclimate hourly temperatures are decomposed with the DFT into an amplitude spectrum; daily fluctuations (red) and slower trends (blue) are separated and reconstructed.
+
+Sincerely,
+
+*Sylvain Schmitt, Erwan Hingant & Jonathan Lenoir*
+
+![](figs/fourier.png)

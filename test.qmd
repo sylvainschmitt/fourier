@@ -51,6 +51,11 @@ data <- read_tsv("data/data.tsv.gz") |>
   filter(position == "air") |> 
   select(-era, -pai, -sensor, -position) |> 
   rename(micro = hobo, macro = onf)
+data <- data |>
+  group_by(site, plot, year = year(datetime)) |>
+  filter(datetime >= min(datetime[hour(datetime) == 23])) |>
+  ungroup() |> 
+  select(-year)
 ```
 
 Graphique rapide du macroclimat avec donnée d'entraînement 2021 et de prédiction 2022.
@@ -247,8 +252,8 @@ eval2 <- eval |>
   summarise(rmse = sqrt(mean(error^2)),
             bias = mean(error),
             skill_score = 1 - (mean(error^2)/mean(offset^2)),
-            tmax = quantile(m1, .95, na.rm = TRUE),
-            tmin = quantile(m1, .05, na.rm = TRUE)) |> 
+            tmax = quantile(m2, .95, na.rm = TRUE),
+            tmin = quantile(m2, .05, na.rm = TRUE)) |> 
   ungroup() |> 
   gather(metric, value, -site, -plot)
 ggplot(eval2, aes(site, value, fill = site)) +
@@ -277,17 +282,20 @@ fc <- train |>
     step = "3 days"
   )) %>%
   unnest(fft) |> 
-  group_by(source, site, plot, frequency, period) |> 
-  summarise(amplitude = mean(amplitude), phase = mean(phase)) |> 
-  ungroup() |> 
-  gather(metric, value, -source, -site, -plot, -frequency, -period) |> 
+  select(-fft, -power) |> 
+  gather(metric, value, -source, -site, -plot, -datetime, -frequency, -period) |> 
   mutate(metric = paste0(metric, "_", source)) |> 
   select(-source) |> 
   pivot_wider(names_from = metric, values_from = value) |> 
+  unnest() |> 
   mutate(amplitude_delta = amplitude_micro-amplitude_macro, 
          phase_delta =  phase_micro-phase_macro) |> 
   select(-amplitude_micro, -amplitude_macro,
-         -phase_micro, -phase_macro)
+         -phase_micro, -phase_macro) |> 
+  group_by(site, plot, frequency, period) |> 
+  summarise(amplitude_delta = mean(amplitude_delta), 
+            phase_delta = mean(phase_delta)) |> 
+  ungroup()
 fc |> 
   filter(period %in% c(0, 24)) |> 
   gather(metric, delta, -site, -plot, -frequency, -period) |> 
@@ -332,7 +340,12 @@ pred <- eval |>
   mutate(datetime = datetime_mean - hours(59) - minutes(30) + hours(time)) |> 
   ungroup() |> 
   select(site, plot, datetime, m3a) 
-eval <- left_join(eval, pred)
+
+pred <- pred |> 
+  group_by(site, plot, datetime) |> 
+  summarise(m3a = mean(m3a), .groups = "drop")
+
+eval <- left_join(eval, pred, by = c("site", "plot", "datetime"))
 ```
 
 J'affiche prédits contre observés.

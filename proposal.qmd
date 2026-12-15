@@ -9,7 +9,7 @@ format:
     code-fold: true
 ---
 
-**To**: ecolets\@cefe.cnrs.fr, ecolets2\@cefe.cnrs.fr \
+**To**: ecolets\@cefe.cnrs.fr, ecolets2\@cefe.cnrs.fr\
 **Subject**: Method proposal: Fourier decomposition of paired time series to quantify microclimate buffering and debias reanalyses
 
 Dear Editors,

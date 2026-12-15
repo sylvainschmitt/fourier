@@ -1,0 +1,429 @@
+---
+title: "Test"
+author: "Sylvain Schmitt (1,2), Erwan Hingant (3), Jonathan Lenoir (4)"
+date: last-modified
+format: 
+  html:
+    embed-resources: true
+    toc: true
+    code-fold: true
+    cache: true
+bibliography: references.bib
+csl: ecology-letters.csl
+editor: 
+  markdown: 
+    wrap: sentence
+---
+
+```{r set}
+#| message: false
+library(tidyverse)
+library(microclimr)
+```
+
+Je propose un test prédictif, c'est-à-dire prédire la température micro à partir de la température macro avec chaque approche, puis comparer les erreurs hors échantillon.
+
+Les trois approches sont des modèles du même type :
+
+- **Offset** : micro = macro + δ
+- **Pente-équilibre** : micro = a·macro + b
+- **DFT** : un décalage d'amplitude et de phase par fréquence
+
+Dispositif proposé :
+
+- **Tâche** : Prédire la température horaire de l'air (1 m) (*et du sol (8 cm)?)* de chaque placette
+- **Références** : Station ONF *(ou ERA5-Land brut ou ERA5-Land corrigé)*
+- **Modèles** : (0) micro = macro ; (1) offset ; (2) pente-équilibre ; (3) DFT amplitude + phase ; (3b) DFT amplitude seule pour isoler l'effet de la phase
+- **Validation** : Blocs temporels (apprendre sur 2021, tester sur 2022) *(ou spatial une placette ou forêt)*
+- **Métriques** : RMSE, biais, skill score (1 − MSE/MSE_offset); Tmax, Tmin.
+
+## Données
+
+Je charge les données avec un focus sur 2021 et 2022 avec la saison avec feuilles (mois 5 à 9) et les données d'air.
+
+```{r data}
+#| message: false
+#| warning: false
+data <- read_tsv("data/data.tsv.gz") |> 
+  filter(hobo > - 10, hobo < 50) |> 
+  filter(year(datetime) %in% 2021:2022) |> 
+  filter(month(datetime) %in% 5:9) %>%
+  filter(position == "air") |> 
+  select(-era, -pai, -sensor, -position) |> 
+  rename(micro = hobo, macro = onf)
+```
+
+Graphique rapide du macroclimat avec donnée d'entraînement 2021 et de prédiction 2022.
+
+```{r macro}
+ggplot(data, aes(datetime, macro, group = paste(plot, year(datetime)))) +
+  geom_line() +
+  geom_vline(xintercept = as_datetime("2022/01/01 00:00:00"), col = "red") +
+  facet_wrap(~ site, nrow = 3) +
+  theme_bw()
+```
+
+> Il faut nettoyer les sauts dûs à des données manquantes.
+
+Graphique rapide du microclimat avec donnée d'entraînement 2021 et de prédiction 2022.
+
+```{r micro}
+ggplot(data, aes(datetime, micro, group = paste(plot, year(datetime)))) +
+  geom_line() +
+  geom_vline(xintercept = as_datetime("2022/01/01 00:00:00"), col = "black") +
+  facet_wrap(~ site, nrow = 3) +
+  theme_bw()
+```
+
+Je prépare ensuite les jeux de données.
+
+```{r data_prep}
+train <- data |> 
+  filter(year(datetime) == 2021) |> 
+  na.omit()
+eval <- data |> 
+  filter(year(datetime) == 2022) |> 
+  na.omit()
+```
+
+## 0 - Nul
+
+Le modèle nul est juste micro = macro.
+Donc seulement micro_2021 = macro_2021.
+
+Je prépare les prédictions.
+
+```{r pred0}
+eval$m0 <- eval$macro
+```
+
+J'affiche prédits contre observés.
+
+```{r pvo0}
+ggplot(eval, aes(m0, micro)) +
+  geom_abline() +
+  geom_point() +
+  xlab("Predicted [°C]") + ylab("Observed [°C]") +
+  theme_bw()
+```
+
+Et je calcul quelques métriques.
+
+```{r eval0}
+#| message: false
+#| warning: false
+eval0 <- eval |> 
+  mutate(error = (m0-micro)) |> 
+  group_by(site, plot) |> 
+  mutate(offset = micro-mean(micro)) |> 
+  summarise(rmse = sqrt(mean(error^2)),
+            bias = mean(error),
+            skill_score = 1 - (mean(error^2)/mean(offset^2)),
+            tmax = quantile(m0, .95),
+            tmin = quantile(m0, .05)) |> 
+  ungroup() |> 
+  gather(metric, value, -site, -plot)
+ggplot(eval0, aes(site, value, fill = site)) +
+  geom_boxplot() +
+  facet_wrap(~ metric, scales = "free_y") +
+  theme_bw()
+```
+
+## 1 - Offset
+
+L'entraînement de l'offset est micro_2021 = macro_2021 + δ qui permet de prédire micro_2022 = macro_2022 + δ .
+
+J'explore l'entraînement par forêt:
+
+```{r train1}
+#| message: false
+delta <- train |> 
+  group_by(site, plot) |> 
+  summarise(delta = mean(micro-macro))
+ggplot(delta, aes(site, delta, fill = site)) +
+  geom_boxplot() +
+  theme_bw()
+```
+
+Je prépare les prédictions.
+
+```{r pred1}
+#| message: false
+eval <- eval |> 
+  left_join(delta) |>
+  mutate(m1 = macro+delta) |> 
+  select(-delta)
+```
+
+J'affiche prédits contre observés.
+
+```{r pvo1}
+#| message: false
+#| warning: false
+ggplot(eval, aes(m1, micro)) +
+  geom_abline() +
+  geom_point() +
+  xlab("Predicted [°C]") + ylab("Observed [°C]") +
+  theme_bw()
+```
+
+Et je calcul quelques métriques.
+
+```{r eval1}
+#| message: false
+#| warning: false
+eval1 <- eval |> 
+  mutate(error = (m1-micro)) |> 
+  group_by(site, plot) |> 
+  mutate(offset = micro-mean(micro)) |> 
+  summarise(rmse = sqrt(mean(error^2)),
+            bias = mean(error),
+            skill_score = 1 - (mean(error^2)/mean(offset^2)),
+            tmax = quantile(m1, .95, na.rm = TRUE),
+            tmin = quantile(m1, .05, na.rm = TRUE)) |> 
+  ungroup() |> 
+  gather(metric, value, -site, -plot)
+ggplot(eval1, aes(site, value, fill = site)) +
+  geom_boxplot() +
+  facet_wrap(~ metric, scales = "free_y") +
+  theme_bw()
+```
+
+## 2 - Pente-équilibre
+
+L'entraînement de l'offset est micro_2021 = a·macro_2021 + b qui permet de prédire micro_2022 = a·macro_2022 + b .
+
+J'explore l'entraînement par forêt:
+
+```{r train2}
+#| message: false
+pe <- train |> 
+  nest(data = c(datetime, micro, macro)) |> 
+  mutate(lm = map(data, \(df) lm(micro ~ macro, data = df)),
+         params = map(lm, broom::tidy)) |> 
+  unnest(params) |> 
+  select(site, plot, term, estimate) |> 
+  mutate(term = recode(term, "(Intercept)" = "b", "macro" = "a")) |> 
+  pivot_wider(names_from = term, values_from = estimate)
+pe |> 
+  gather(term, estimate, -site, -plot) |> 
+  ggplot(aes(site, estimate, fill = site)) +
+  geom_boxplot() +
+  theme_bw() +
+  facet_wrap(~ term, scales = "free_y")
+```
+
+Je prépare les prédictions.
+
+```{r pred2}
+#| message: false
+eval <- eval |> 
+  left_join(pe) |>
+  mutate(m2 = a*macro+b) |> 
+  select(-a, -b)
+```
+
+J'affiche prédits contre observés.
+
+```{r pvo2}
+#| message: false
+#| warning: false
+ggplot(eval, aes(m2, micro)) +
+  geom_abline() +
+  geom_point() +
+  xlab("Predicted [°C]") + ylab("Observed [°C]") +
+  theme_bw()
+```
+
+Et je calcul quelques métriques.
+
+```{r eval2}
+#| message: false
+#| warning: false
+eval2 <- eval |> 
+  mutate(error = (m2-micro)) |> 
+  group_by(site, plot) |> 
+  mutate(offset = micro-mean(micro)) |> 
+  summarise(rmse = sqrt(mean(error^2)),
+            bias = mean(error),
+            skill_score = 1 - (mean(error^2)/mean(offset^2)),
+            tmax = quantile(m1, .95, na.rm = TRUE),
+            tmin = quantile(m1, .05, na.rm = TRUE)) |> 
+  ungroup() |> 
+  gather(metric, value, -site, -plot)
+ggplot(eval2, aes(site, value, fill = site)) +
+  geom_boxplot() +
+  facet_wrap(~ metric, scales = "free_y") +
+  theme_bw()
+```
+
+## 3a - Discrete Fourier Transform - complet
+
+L'entraînement du DFT se fait avec le spectre moyen micro_2021 contre macro_2021 et j'utilise les amplitudes et phases moyennes par fréquence pour reprédire.
+
+J'explore l'entraînement par forêt:
+
+```{r train3a}
+#| message: false
+fc <- train |> 
+  gather(source, temperature, -site, -plot, -datetime) |> 
+  group_by(source, site, plot) %>%
+  do(fft = fft_roll(
+    data = .,
+    time_window = 5 * 24,
+    time_col = "datetime",
+    temperature_col = "temperature",
+    window = "5 days",
+    step = "3 days"
+  )) %>%
+  unnest(fft) |> 
+  group_by(source, site, plot, frequency, period) |> 
+  summarise(amplitude = mean(amplitude), phase = mean(phase)) |> 
+  ungroup() |> 
+  gather(metric, value, -source, -site, -plot, -frequency, -period) |> 
+  mutate(metric = paste0(metric, "_", source)) |> 
+  select(-source) |> 
+  pivot_wider(names_from = metric, values_from = value) |> 
+  mutate(amplitude_delta = amplitude_micro-amplitude_macro, 
+         phase_delta =  phase_micro-phase_macro) |> 
+  select(-amplitude_micro, -amplitude_macro,
+         -phase_micro, -phase_macro)
+fc |> 
+  filter(period %in% c(0, 24)) |> 
+  gather(metric, delta, -site, -plot, -frequency, -period) |> 
+  ggplot(aes(site, delta, fill = site)) +
+  geom_boxplot() +
+  theme_bw() +
+  facet_grid(period ~ metric)
+```
+
+Je prépare les prédictions.
+
+```{r pred3a}
+#| message: false
+pred <- eval |> 
+  select(site, plot, datetime, macro) |> 
+  group_by(site, plot) %>%
+  do(fft = fft_roll(
+    data = .,
+    time_window = 5 * 24,
+    time_col = "datetime",
+    temperature_col = "macro",
+    window = "5 days",
+    step = "3 days"
+  )) %>%
+  unnest(fft) |> 
+  left_join(fc) |> 
+  mutate(amplitude_c = amplitude + amplitude_delta,
+         phase_c = phase + phase_delta) |> 
+  mutate(coefficient_c = fft_coefficient(amplitude_c, phase_c)) |> 
+  select(site, plot, datetime, frequency, coefficient_c) |> 
+  nest(data = c(frequency, coefficient_c)) |> 
+  mutate(m3a = map(data, \(df) fft_reconstruct(
+                    coefficients = df$coefficient_c,
+                    frequencies = df$frequency[-1], 
+                    times = (1:(24*5))-1
+                  ))) |> 
+  unnest(m3a) |> 
+  select(-data) |> 
+  rename(datetime_mean = datetime) |> 
+  group_by(site, plot, datetime_mean) |> 
+  mutate(time = (1:(24*5))-1) |> 
+  mutate(datetime = datetime_mean - hours(59) - minutes(30) + hours(time)) |> 
+  ungroup() |> 
+  select(site, plot, datetime, m3a) 
+eval <- left_join(eval, pred)
+```
+
+J'affiche prédits contre observés.
+
+```{r pvo3a}
+#| message: false
+#| warning: false
+ggplot(eval, aes(m3a, micro)) +
+  geom_abline() +
+  geom_point() +
+  xlab("Predicted [°C]") + ylab("Observed [°C]") +
+  theme_bw()
+```
+
+Et je calcule quelques métriques.
+
+```{r eval3a}
+#| message: false
+#| warning: false
+eval3a <- eval |> 
+  select(site, plot, datetime, micro, m3a) |> 
+  na.omit() |> 
+  mutate(error = (m3a-micro)) |> 
+  group_by(site, plot) |> 
+  mutate(offset = micro-mean(micro)) |> 
+  summarise(rmse = sqrt(mean(error^2)),
+            bias = mean(error),
+            skill_score = 1 - (mean(error^2)/mean(offset^2)),
+            tmax = quantile(m3a, .95, na.rm = TRUE),
+            tmin = quantile(m3a, .05, na.rm = TRUE)) |> 
+  ungroup() |> 
+  gather(metric, value, -site, -plot)
+ggplot(eval3a, aes(site, value, fill = site)) +
+  geom_boxplot() +
+  facet_wrap(~ metric, scales = "free_y") +
+  theme_bw()
+```
+
+## 3b - Discrete Fourier Transform - amplitude seule
+
+À faire.
+
+## Comparisons
+
+### RMSE
+
+```{r rmse}
+#| message: false
+#| warning: false
+eval |> 
+  select(-macro) |> 
+  na.omit() |> 
+  gather(model, predicted, -site, -plot, -datetime, -micro) |> 
+  group_by(site, plot, model) |> 
+  summarise(rmse = sqrt(mean((predicted-micro)^2))) |> 
+  ggplot(aes(model, rmse, fill = site)) +
+  geom_boxplot() +
+  theme_bw() +
+  scale_y_log10()
+```
+
+### Skill score
+
+```{r skill_score}
+#| message: false
+#| warning: false
+eval |> 
+  select(-macro) |> 
+  na.omit() |> 
+  gather(model, predicted, -site, -plot, -datetime, -micro) |> 
+  group_by(site, plot, model) |> 
+  summarise(skill_score = 1 - (mean((predicted-micro)^2)/mean((micro-mean(micro))^2))) |> 
+  ggplot(aes(model, skill_score, fill = site)) +
+  geom_boxplot() +
+  theme_bw() +
+  ylim(0, 1)
+```
+
+### Bias
+
+```{r bias}
+#| message: false
+#| warning: false
+eval |> 
+  select(-macro) |> 
+  na.omit() |> 
+  gather(model, predicted, -site, -plot, -datetime, -micro) |> 
+  group_by(site, plot, model) |> 
+  summarise(bias = mean(predicted-micro)) |> 
+  ggplot(aes(model, bias, fill = site)) +
+  geom_boxplot() +
+  theme_bw() +
+  ylim(-1, 1)
+```
